@@ -2,7 +2,7 @@
 
 This project builds an image classification system that identifies the species of a tree leaf from a photograph. It recognises **five species** (Mango, Lemon, Guava, Jamun, Pomegranate) and can answer **Unknown** when a photo does not look enough like any of them, which helps when the input is a different plant or not a leaf at all.
 
-We built and compared four models. **Our final model is Model 2: a Random Forest on 122 hand-made colour, texture and shape features, with a confidence threshold for the Unknown answer.**
+We built and compared three models: a baseline Random Forest, an improved Random Forest, and a MobileNetV2 transfer-learning model. **Our final model is Model 2: a Random Forest on 122 hand-made colour, texture and shape features, with a confidence threshold for the Unknown answer.**
 
 ## Final model at a glance
 
@@ -22,9 +22,10 @@ LEAF_CLASSIFICATION/
 ├── dataset/images/        Dataset notes (the full archive is too large for GitHub)
 ├── models/                Saved model files and notes
 ├── notebooks/
+│   ├── README.md
 │   ├── leaf_classification.ipynb   Model 1: baseline Random Forest, 34 features
 │   ├── model 2.ipynb               Model 2: FINAL, Random Forest, 122 features + Unknown
-│   └── mobilenet.ipynb             Model 4: MobileNetV2 transfer learning
+│   └── mobilenet.ipynb             MobileNetV2 transfer learning
 ├── requirements.txt       Python dependencies
 └── .gitignore
 ```
@@ -43,7 +44,7 @@ LEAF_CLASSIFICATION/
 | Pomegranate | 558 |
 
 - Seven other plants in the archive (Alstonia, Arjun, Bael, Basil, Chinar, Jatropha, Pongamia) are **never used for training**. They are used only to tune and test the Unknown rule, with different species for tuning and for testing.
-- The archive is about 6.7 GB, so it is not stored in this repository. Source: **[add the dataset name and link]**.
+- The archive is about 6.7 GB, so it is not stored in this repository. Source: [Plant Leaves for Image Classification](https://www.kaggle.com/datasets/csafrit2/plant-leaves-for-image-classification) on Kaggle (author: csafrit2). Download the archive from Kaggle and keep it as a single ZIP file.
 
 ## How the final model works (Model 2)
 
@@ -105,22 +106,27 @@ The most common mistake is **Guava and Jamun being mixed up** (4 Guava called Ja
 
 A higher threshold makes the model more careful about wrong answers but also makes it refuse more real leaves.
 
-## Comparison of all four models
+## Comparison of the three models
 
 | Model | Method | Test accuracy | Macro-F1 | Unknown handling |
 |---|---|---|---|---|
-| 1. Baseline (`leaf_classification.ipynb`) | Random Forest, 34 features, random split | 90.00%\* | 0.8991\* | None |
+| 1. Baseline (`leaf_classification.ipynb`) | Random Forest, 34 features, random 80/20 split | 90.00%\* | 0.8991\* | None |
 | **2. Final (`model 2.ipynb`)** | **Random Forest, 122 features, grouped split** | **94.89%** | **0.9485** | **Threshold 0.65, rejects 95.8% of unseen plants** |
-| 3. Colour augmentation (experiment) | Model 2 plus recoloured training copies | 93.39% | 0.9339 | Threshold 0.65, rejects 89.5% |
-| 4. MobileNetV2 (`mobilenet.ipynb`) | Transfer learning, 224 × 224 input | 93.39% | 0.9257 | Threshold 0.95, rejects only 40.1% |
+| MobileNetV2 (`mobilenet.ipynb`) | Transfer learning, 224 × 224 input | 93.39% | 0.9257 | Threshold 0.95, rejects only 40.1% of unseen plants |
 
-\* Model 1 was tested on a different, much smaller set of 50 photos, so its scores are not directly comparable. Models 2 to 4 share the same 333 test photos.
+\* Model 1 was trained on the archive's train folder only and tested on a different, much smaller set of 50 photos, so its scores are not directly comparable. Model 2 and MobileNetV2 share the same 333 test photos.
 
-**Why Model 2 is our final model:** it has the highest accuracy and macro-F1, the strongest weakest-class recall (Guava 91.9%), and by far the best rejection of unknown plants. It also trains in minutes, while MobileNetV2 needed about 51 minutes and did not improve on it. Colour augmentation lowered accuracy and Unknown rejection, so we did not keep it.
+**Why Model 2 is our final model:** it has the highest accuracy and macro-F1, the strongest weakest-class recall (Guava 91.9%, against Mango 89.1% for MobileNetV2), and by far the best rejection of unknown plants. It also trains in minutes, while MobileNetV2 needed about 51 minutes and did not improve on it.
+
+### The other two models
+
+**Model 1: baseline Random Forest (`leaf_classification.ipynb`).** Uses 34 features (12 colour, 18 texture, 4 shape) and a random 80/20 split of the training folder. It scored 90.0% (45 of 50 test photos) and was weakest on Guava (recall 0.70, often mistaken for Jamun). It has no Unknown option and its random split can place near-identical photos on both sides, so its scores may be optimistic. Model 2 was built to fix these problems.
+
+**MobileNetV2 transfer learning (`mobilenet.ipynb`).** A MobileNetV2 network pre-trained on ImageNet, trained in two phases: first with the base frozen (8 epochs), then fine-tuning its last 35 layers (10 epochs). It uses the same train/validation/test split as Model 2, photo augmentation (flips, brightness, contrast, rotation, zoom) and class weights. On the five species it reached 93.39% accuracy and 0.9257 macro-F1 (recall: Mango 89.1%, Lemon 100%, Guava 91.9%, Jamun 96.8%, Pomegranate 90.8%), but its Lemon precision was only 72.5% because other leaves were often labelled Lemon. With its Unknown threshold of 0.95 it answers 85.9% of real leaves (98.6% correct on those), yet rejects only 40.1% of other-plant photos (170 of 424); 177 were labelled Lemon. Its Unknown test photos were split at random, so the same species appear in tuning and testing, which makes this rate more favourable than Model 2's and not strictly like-for-like.
 
 ## Limitations
 
-- The test photos come from the same archive as the training photos (same background and camera), so scores on photos from the internet or a phone may be lower. A mango leaf photographed outside the archive (`ok1.jpg`) was answered `Unknown` by Model 2, which is a safe miss but not a correct answer. None of our four models identified it as Mango.
+- The test photos come from the same archive as the training photos (same background and camera), so scores on photos from the internet or a phone may be lower. A mango leaf photographed outside the archive (`ok1.jpg`) was answered `Unknown` by Model 2, which is a safe miss but not a correct answer. MobileNetV2 also answered `Unknown` (it was 94% sure it was Lemon, just under its 0.95 cut-off), and Model 1 answered Lemon, so none of our models identified it as Mango.
 - At the chosen threshold about 1 in 5 real leaves is answered `Unknown`.
 - Unknown is detected from confidence only. A look-alike plant can still be accepted.
 - Only five species are supported.
@@ -164,7 +170,8 @@ The result is a dictionary with the final label (a species or `Unknown`), the to
 - Train with other species as an explicit Unknown class, or calibrate MobileNetV2's probabilities.
 - Extend the system to classify healthy versus diseased leaves.
 
-Group NO. 34
+## Team
 
-Built for IDC409.
+**Group No. 34**
 
+Course project for **IDC409**.
